@@ -351,11 +351,11 @@ render-sync-operator-index: check-tools
 
 render-sync-operator-index-hub: check-tools
 	"$(YQ_BIN)" '. *=? (load("$(YQ_FILE)").all // {}) | . *= (load("$(YQ_FILE)").sync-operator-index-hub // {})' \
-	"$(_VARS_DIR)/sync-operator-index-hub.sample.yml" > "$(_VARS_DIR)/sync-operator-index.yml"
+	"$(_VARS_DIR)/sync-operator-index.sample.yml" > "$(_VARS_DIR)/sync-operator-index.yml"
 
 render-sync-operator-index-du: check-tools
 	"$(YQ_BIN)" '. *=? (load("$(YQ_FILE)").all // {}) | . *= (load("$(YQ_FILE)").sync-operator-index-du // {})' \
-	"$(_VARS_DIR)/sync-operator-index-du.sample.yml" > "$(_VARS_DIR)/sync-operator-index.yml"
+	"$(_VARS_DIR)/sync-operator-index.sample.yml" > "$(_VARS_DIR)/sync-operator-index.yml"
 
 render-sync-ocp-release: check-tools
 	"$(YQ_BIN)" '. *=? (load("$(YQ_FILE)").all // {}) | . *= (load("$(YQ_FILE)").sync-ocp-release // {})' \
