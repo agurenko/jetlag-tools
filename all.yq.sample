@@ -1,0 +1,452 @@
+all:
+  lab: <lab name>
+  lab_cloud: <cloudXX>
+  base_dns_name: <example.redhat.com>
+  quads_api_token: <REPLACE_ME_WITH_REAL_TOKEN>
+  # Bastion configuration
+  bastion_data_disk: /dev/disk/by-path/pci-0000:89:00.0-nvme-1
+  setup_bastion_gogs: true
+  setup_bastion_registry: true
+  use_bastion_registry: true
+  setup_hv_metrics: true
+  setup_coredns: true
+  setup_bastion_object_store: true
+
+  # ODF
+  # Install ODF
+  setup_odf: true
+  odf_channel: stable-4.22
+  wait_for_odf_storagecluster_ready: true
+  odf_storagecluster_device_count: 2
+  odf_storagecluster_storage_size: 1400Gi
+
+  # Version
+  ocp_build: ga
+  ocp_version: 4.22.21
+  gitops_channel: gitops-1.22
+
+  # Deployed cluster configuration
+  cluster_name: acmhub
+  cluster_type: mno
+  worker_node_count: 0
+  setup_lso: true
+  #control_plane_install_disk: /dev/disk/by-path/pci-0000:18:00.0-scsi-0:2:0:0
+  controlplane_etcd_on_nvme: true
+  #controlplane_localstorage_lvm_devices:
+  #  - /dev/disk/by-path/pci-0000:4a:00.0-scsi-0:0:2:0
+  controlplane_localstorage_disk_devices:
+    - /dev/disk/by-path/pci-0000:18:00.0-scsi-0:2:1:0
+    - /dev/disk/by-path/pci-0000:18:00.0-scsi-0:2:2:0
+  setup_openshift_gitops: true
+  apply_cluster_monitoring_config: true
+  prometheus_storage_class: ocs-storagecluster-cephfs
+  # Registry configuration
+  sync_operator_index: true
+  sync_ocp_release: true
+  operator_index_tag: v4.22
+  catalogs_to_sync:
+    - catalog: registry.redhat.io/redhat/redhat-operator-index:v4.22
+      packages:
+        - name: advanced-cluster-management
+          defaultChannel: release-2.17
+          channels:
+            - name: release-2.17
+              minVersion: 2.17.3
+              maxVersion: 2.17.3
+        - name: cluster-logging
+          defaultChannel: stable-6.5
+          channels:
+            - name: stable-6.5
+              minVersion: 6.5.3
+              maxVersion: 6.5.3
+        - name: lifecycle-agent
+          channels:
+            - name: stable
+              minVersion: 4.22.2
+              maxVersion: 4.22.2
+        - name: local-storage-operator
+          channels:
+            - name: stable
+              minVersion: 4.22.0-202610271454
+              maxVersion: 4.22.0-202610271454
+        - name: multicluster-engine
+          defaultChannel: stable-2.17
+          channels:
+            - name: stable-2.17
+              minVersion: 2.17.3
+              maxVersion: 2.17.3
+        - name: o-cloud-manager
+          channels:
+            - name: stable
+              minVersion: 4.22.3
+              maxVersion: 4.22.3
+        - name: openshift-gitops-operator
+          defaultChannel: gitops-1.22
+          channels:
+            - name: gitops-1.22
+              minVersion: 1.22.3
+              maxVersion: 1.22.3
+        - name: ptp-operator
+          channels:
+            - name: stable
+              minVersion: 4.22.0-202610271454
+              maxVersion: 4.22.0-202610271454
+        - name: redhat-oadp-operator
+          channels:
+            - name: stable
+              minVersion: 1.6.2
+              maxVersion: 1.6.2
+        - name: sriov-network-operator
+          channels:
+            - name: stable
+              minVersion: 4.22.0-202610280358
+              maxVersion: 4.22.0-202610280358
+        - name: topology-aware-lifecycle-manager
+          channels:
+            - name: stable
+              minVersion: 4.22.1
+              maxVersion: 4.22.1
+        - name: ocs-operator
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.7-rhodf
+              maxVersion: 4.22.7-rhodf
+        - name: odf-operator
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.7-rhodf
+              maxVersion: 4.22.7-rhodf
+        - name: ocs-tls-profiles
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.7-rhodf
+              maxVersion: 4.22.7-rhodf
+        - name: mcg-operator
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.7-rhodf
+              maxVersion: 4.22.7-rhodf
+        - name: odf-csi-addons-operator
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.7-rhodf
+              maxVersion: 4.22.7-rhodf
+        - name: ocs-client-operator
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.7-rhodf
+              maxVersion: 4.22.7-rhodf
+        - name: odf-prometheus-operator
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.7-rhodf
+              maxVersion: 4.22.7-rhodf
+        - name: recipe
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.7-rhodf
+              maxVersion: 4.22.7-rhodf
+        - name: rook-ceph-operator
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.7-rhodf
+              maxVersion: 4.22.7-rhodf
+        - name: cephcsi-operator
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.7-rhodf
+              maxVersion: 4.22.7-rhodf
+        - name: odf-dependencies
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.7-rhodf
+              maxVersion: 4.22.7-rhodf
+        - name: odf-external-snapshotter-operator
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.7-rhodf
+              maxVersion: 4.22.7-rhodf
+  additional_images:
+    - registry.redhat.io/rhacm2/multicluster-operators-subscription-rhel9:sha256-004fa5df124d40038577230ccefc75787f463f7be03a15877535788a0b3b3a4d
+    - registry.redhat.io/rhel9/support-tools:latest
+  extra_images:
+    - src: registry.redhat.io/openshift4/ztp-site-generate-rhel8:v4.22
+      dest: openshift-kni/ztp-site-generator:v4.22
+  # Network configuration
+  controlplane_network:
+    - fc00:1010::/64
+  controlplane_network_prefix:
+    - 64
+  cluster_network_cidr:
+    - fd01::/48
+  cluster_network_host_prefix:
+    - 64
+  service_network_cidr:
+    - fd02::/112
+  # Hypervisors settings
+  hv_inventory: true
+  hv_ip_offset: 25
+  hv_ssh_pass: 100yard-
+  # Misc
+  wait_until_cluster_stable: false
+  remove_assisted_installer_namespace: true
+  post_install_node_labels:
+    - cluster.ocs.openshift.io/openshift-storage=
+
+hv:
+  # Overrides from step3.1-setup-hypervisors.sh for ansible/vars/hv.sample.yml.
+  # The create, delete, and replace VM scripts copy the sample without overrides.
+  lab: <lab name>
+  use_bastion_registry: true
+  setup_hv_metrics: true
+  cluster_name: acmhub
+  base_dns_name: example.redhat.com
+  controlplane_network:
+    - fc00:1010::/64
+
+network-impairments:
+  # Apply to ansible/vars/network-impairments.sample.yml with:
+  # make render-network-impairments
+  install_tc: true
+  # Enable hypervisor network impairments
+  apply_egress_impairments: true
+  apply_ingress_impairments: true
+
+  # 50ms roundtrip latency, 0.02% packet loss
+  egress_delay: 25
+  ingress_delay: 25
+  egress_packet_loss: 0.02
+  ingress_packet_loss: 0.02
+
+  # Disable bandwidth impairment on the hypervisor NIC
+  egress_bandwidth: 0
+  ingress_bandwidth: 0
+
+sync-acm-d:
+  # Overrides from step3.3-sync-acm.sh for ansible/vars/sync-acm-d.sample.yml.
+  # The script's ansible-playbook invocation is commented out.
+  acm_channel: release-2.17
+  mce_channel: stable-2.17
+  is_konflux_build: false
+  origin_kube_rbac_proxy_image_tag: 4.17
+  ztp_site_generator_image: registry.redhat.io/openshift4/ztp-site-generate-rhel8
+  ztp_site_generator_image_tag: v4.20.0-1
+  rhacm_policy_generator_image_tag: v2.17
+  cluster_group_upgrades_operator_image_tag: 4.20.0
+  cluster_group_upgrades_operator_precache_image_tag: 4.20.0
+  cluster_group_upgrades_operator_recovery_image_tag: 4.20.0
+  # Other disabled settings in the script
+  # sync_acm_d: false
+  # sync_mcgh: true
+  # mcgh_catalog: quay.io/redhat-user-workloads/acm-multicluster-glo-tenant/multicluster-global-hub-operator-catalog-v419-globalhub-1-6@sha256:688203524b81a296df82d8f9b0f73964911fd1810d04c38d7a575de0420a47e2
+  # rhacm_build: 2.15.0-DOWNSTREAM-2025-10-29-01-15-32
+  # mce_build: 2.10.0-DOWNSTREAM-2025-10-28-19-12-23
+  # rhacm_policy_generator_image: registry.redhat.io/rhacm2/multicluster-operators-subscription-rhel9
+sync-ocp-release:
+  ocp_build: ga
+  ocp_version: 4.22.21
+sync-operator-index-du:
+  # Overrides from step3.4-sync-operators.sh for ansible/vars/sync-operator-index.sample.yml.
+  operator_index_tag: v4.22-du
+  catalogs_to_sync:
+    - catalog: registry.redhat.io/redhat/redhat-operator-index:v4.22
+      packages:
+        - name: advanced-cluster-management
+          defaultChannel: release-2.17
+          channels:
+            - name: release-2.17
+              minVersion: 2.17.2
+              maxVersion: 2.17.2
+        - name: cluster-logging
+          defaultChannel: stable-6.6
+          channels:
+            - name: stable-6.6
+              minVersion: 6.6.1
+              maxVersion: 6.6.1
+        - name: lifecycle-agent
+          channels:
+            - name: stable
+              minVersion: 4.22.1
+              maxVersion: 4.22.1
+        - name: local-storage-operator
+          channels:
+            - name: stable
+              minVersion: 4.22.0-202609081346
+              maxVersion: 4.22.0-202609081346
+        - name: multicluster-engine
+          defaultChannel: stable-2.17
+          channels:
+            - name: stable-2.17
+              minVersion: 2.17.2
+              maxVersion: 2.17.2
+        - name: openshift-gitops-operator
+          defaultChannel: gitops-1.21
+          channels:
+            - name: gitops-1.21
+              minVersion: 1.21.4
+              maxVersion: 1.21.4
+        - name: ptp-operator
+          channels:
+            - name: stable
+              minVersion: 4.22.0-202609082127
+              maxVersion: 4.22.0-202609082127
+        - name: redhat-oadp-operator
+          channels:
+            - name: stable
+              minVersion: 1.6.1
+              maxVersion: 1.6.1
+        - name: sriov-network-operator
+          channels:
+            - name: stable
+              minVersion: 4.22.0-202609081346
+              maxVersion: 4.22.0-202609081346
+  extra_images:
+    - src: registry.redhat.io/openshift4/ztp-site-generate-rhel8:v4.22.0-1
+      dest: openshift-kni/ztp-site-generator:v4.22.0-1
+  # The script also shows a disabled stable-6.5 cluster-logging selection.
+
+sync-operator-index-hub:
+  # Overrides from step3.4-sync-hub-operators.sh for ansible/vars/sync-operator-index.sample.yml.
+  operator_index_tag: v4.22-hub
+  catalogs_to_sync:
+    - catalog: registry.redhat.io/redhat/redhat-operator-index:v4.22
+      packages:
+        - name: advanced-cluster-management
+          defaultChannel: release-2.17
+          channels:
+            - name: release-2.17
+              minVersion: 2.17.2
+              maxVersion: 2.17.2
+        - name: cluster-logging
+          defaultChannel: stable-6.5
+          channels:
+            - name: stable-6.5
+              minVersion: 6.5.2
+              maxVersion: 6.5.2
+        - name: lifecycle-agent
+          channels:
+            - name: stable
+              minVersion: 4.22.1
+              maxVersion: 4.22.1
+        - name: local-storage-operator
+          channels:
+            - name: stable
+              minVersion: 4.22.0-202609081346
+              maxVersion: 4.22.0-202609081346
+        - name: multicluster-engine
+          defaultChannel: stable-2.17
+          channels:
+            - name: stable-2.17
+              minVersion: 2.17.2
+              maxVersion: 2.17.2
+        - name: openshift-gitops-operator
+          defaultChannel: gitops-1.21
+          channels:
+            - name: gitops-1.22
+              minVersion: 1.22.3
+              maxVersion: 1.22.3
+        - name: ptp-operator
+          channels:
+            - name: stable
+              minVersion: 4.22.0-202609082127
+              maxVersion: 4.22.0-202609082127
+        - name: redhat-oadp-operator
+          channels:
+            - name: stable
+              minVersion: 1.6.1
+              maxVersion: 1.6.1
+        - name: sriov-network-operator
+          channels:
+            - name: stable
+              minVersion: 4.22.0-202609081346
+              maxVersion: 4.22.0-202609081346
+        - name: topology-aware-lifecycle-manager
+          channels:
+            - name: stable
+              minVersion: 4.22.0
+              maxVersion: 4.22.0
+        - name: ocs-operator
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.4-rhodf
+              maxVersion: 4.22.4-rhodf
+        - name: odf-operator
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.4-rhodf
+              maxVersion: 4.22.4-rhodf
+        - name: ocs-tls-profiles
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.4-rhodf
+              maxVersion: 4.22.4-rhodf
+        - name: mcg-operator
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.4-rhodf
+              maxVersion: 4.22.4-rhodf
+        - name: odf-csi-addons-operator
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.4-rhodf
+              maxVersion: 4.22.4-rhodf
+        - name: ocs-client-operator
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.4-rhodf
+              maxVersion: 4.22.4-rhodf
+        - name: odf-prometheus-operator
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.4-rhodf
+              maxVersion: 4.22.4-rhodf
+        - name: recipe
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.4-rhodf
+              maxVersion: 4.22.4-rhodf
+        - name: rook-ceph-operator
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.4-rhodf
+              maxVersion: 4.22.4-rhodf
+        - name: cephcsi-operator
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.4-rhodf
+              maxVersion: 4.22.4-rhodf
+        - name: odf-dependencies
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.4-rhodf
+              maxVersion: 4.22.4-rhodf
+        - name: odf-external-snapshotter-operator
+          defaultChannel: stable-4.22
+          channels:
+            - name: stable-4.22
+              minVersion: 4.22.4-rhodf
+              maxVersion: 4.22.4-rhodf
+  # The script also shows a disabled o-cloud-manager package selection.
