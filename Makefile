@@ -60,7 +60,7 @@ BASTION_DATA_DISK ?=
 	render-sync-operator-index render-sync-operator-index-hub \
 	render-sync-operator-index-du render-sync-ocp-release \
 	remove-registry remove-gogs remove-object-store remove-assisted-service \
-	remove-hv-metrics clean-bastion nuke-all \
+	remove-hv-metrics remove-hv-network-impairments clean-bastion nuke-all \
 	match-all-yq update-bastion update-bastion-dns update-bastion-data-disk \
 	update-hv update-hv-dns update-hv-usage \
 	step0-render-vars step1-create-inventory step2-setup-bastion step3-deploy \
@@ -454,6 +454,10 @@ hv-network-impairments: step5.1-hv-network-impairments
 step5.1-hv-network-impairments: check-inventory render-network-impairments check-network-vars
 	(time ansible-playbook -i "$(INV_FILE)" ansible/hv-network-impairments.yml)
 
+remove-hv-network-impairments: check-inventory render-network-impairments check-network-vars
+	(time ansible-playbook -i "$(INV_FILE)" ansible/hv-network-impairments.yml \
+		-e 'apply_egress_impairments=false apply_ingress_impairments=false')
+
 hv-vm-bandwidth: step5.2-vm-bandwidth
 # The source script supplies vm_bandwidth via -e and prepares no vars file.
 step5.2-vm-bandwidth: check-inventory
@@ -553,7 +557,8 @@ help:
 		'update-hv-usage' 'map all bastion service settings into hv usage settings' \
 		'print-endpoints' 'all bastion service URLs (hostname -f)' \
 		'print-active-endpoints' 'same list, only TCP-reachable ports' \
-		'propagate-all-vars' 'merge existing keys from all.yq into rendered vars (skips *.sample.yml)'
+		'propagate-all-vars' 'merge existing keys from all.yq into rendered vars (skips *.sample.yml)' \
+		'remove-hv-network-impairments' 'undo step5.1 / hv-network-impairments'
 	@printf '\n%s\n' 'Common overrides:'
 	@printf '  %-32s%s\n' \
 		'INV_FILE=<path>'            'inventory file (required when $(_INV_DIR) holds several .local files)' \
