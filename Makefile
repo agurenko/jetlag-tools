@@ -44,11 +44,6 @@ OPERATOR_PROFILE ?= du
 # ---------------------------------------------------------------------------
 BANDWIDTH ?= 100
 
-# Host-specific values discovered by the all.yq update targets. Leave these
-# empty for automatic discovery, or override them explicitly when needed.
-BASTION_DNS_NAME ?=
-BASTION_DATA_DISK ?=
-
 # ---------------------------------------------------------------------------
 # Every target here is phony: none of them produce a file of their own name,
 # and the checks must run even if a file happens to share a target name.
@@ -61,8 +56,6 @@ BASTION_DATA_DISK ?=
 	render-sync-operator-index-du render-sync-ocp-release \
 	remove-registry remove-gogs remove-object-store remove-assisted-service \
 	remove-hv-metrics remove-hv-network-impairments clean-bastion nuke-all \
-	match-all-yq update-bastion update-bastion-dns update-bastion-data-disk \
-	update-hv update-hv-dns update-hv-usage \
 	step0-render-vars step1-create-inventory step2-setup-bastion step3-deploy \
 	step3.1-setup-hypervisors step3.2-create-vms step3.3-delete-vms step3.4-replace-vms \
 	step4-sync-operator-index step4.1-sync-hub-operators step4.2-sync-du-operators \
@@ -82,8 +75,7 @@ BASTION_DATA_DISK ?=
 	step4-sync-operator-index step4.1-sync-hub-operators \
 	step4.2-sync-du-operators step4.3-sync-ocp \
 	step5.1-hv-network-impairments \
-	clean-deploy redeploy refresh-infra \
-	match-all-yq update-bastion update-hv
+	clean-deploy redeploy refresh-infra
 
 # ---------------------------------------------------------------------------
 # Validation targets
@@ -130,204 +122,6 @@ check-sync-operator-index-vars: check-tools
 
 check-sync-ocp-release-vars: check-tools
 	$(call check-vars-file,sync-ocp-release,make render-sync-ocp-release)
-
-# ---------------------------------------------------------------------------
-# Host-specific all.yq updates
-# ---------------------------------------------------------------------------
-
-# Update the all section from the domain of the host running make. Override
-# BASTION_DNS_NAME for hosts whose configured domain is not the desired value.
-update-bastion-dns: check-tools
-	@set -euo pipefail; \
-	file="$(YQ_FILE)"; \
-	test -s "$$file" || { echo "Error: Missing or empty YQ file: $$file" >&2; exit 1; }; \
-	"$(YQ_BIN)" -e 'tag == "!!map"' "$$file" > /dev/null; \
-	"$(YQ_BIN)" -e '.all | tag == "!!map"' "$$file" > /dev/null; \
-	dns="$(BASTION_DNS_NAME)"; \
-	if [ -z "$$dns" ]; then dns=$$(hostname -d 2>/dev/null || true); fi; \
-	dns=$${dns%.}; \
-	if [[ ! "$$dns" =~ ^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)*[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$$ ]]; then \
-		echo "Error: Could not determine a valid host domain; got '$$dns'. Set BASTION_DNS_NAME=<domain>." >&2; exit 1; \
-	fi; \
-	old=$$("$(YQ_BIN)" -r '.all.base_dns_name // ""' "$$file"); \
-	line=$$("$(YQ_BIN)" -e '.all.base_dns_name | line' "$$file"); \
-	[[ "$$line" =~ ^[1-9][0-9]*$$ ]] || { echo "Error: Could not locate .all.base_dns_name in $$file." >&2; exit 1; }; \
-	tmp=$$(mktemp "$$file.tmp.XXXXXX"); \
-	trap 'rm -f "$$tmp"' EXIT; \
-	cp -p -- "$$file" "$$tmp"; \
-	awk -v target_line="$$line" -v target_value="$$dns" ' \
-		NR == target_line { \
-			if ($$0 !~ /^  base_dns_name:[[:space:]]*/) exit 2; \
-			print "  base_dns_name: " target_value; changed = 1; next \
-		} \
-		{ print } \
-		END { if (changed != 1) exit 3 } \
-	' "$$file" > "$$tmp"; \
-	BASE_DNS_NAME="$$dns" "$(YQ_BIN)" -e '.all.base_dns_name == strenv(BASE_DNS_NAME)' "$$tmp" > /dev/null; \
-	mv -f -- "$$tmp" "$$file"; \
-	trap - EXIT; \
-	printf 'Updated %s: .all.base_dns_name: %s -> %s\n' "$$file" "$$old" "$$dns"
-
-# Select the unique whole-disk NVMe device that does not back the root
-# filesystem, then store its stable by-path link. BASTION_DATA_DISK can be
-# used to select a specific device while retaining all safety checks.
-update-bastion-data-disk: check-tools
-	@set -euo pipefail; \
-	file="$(YQ_FILE)"; \
-	test -s "$$file" || { echo "Error: Missing or empty YQ file: $$file" >&2; exit 1; }; \
-	"$(YQ_BIN)" -e 'tag == "!!map"' "$$file" > /dev/null; \
-	"$(YQ_BIN)" -e '.all | tag == "!!map"' "$$file" > /dev/null; \
-	for tool in findmnt lsblk readlink; do \
-		command -v "$$tool" > /dev/null 2>&1 || { echo "Error: Required tool not found: $$tool" >&2; exit 1; }; \
-	done; \
-	root_source=$$(findmnt -n -o SOURCE -T /); \
-	root_source=$${root_source%%\[*}; \
-	root_disks=(); \
-	while read -r root_device root_type; do \
-		[ "$$root_type" = disk ] || continue; \
-		root_disks+=("$$(readlink -f -- "$$root_device")"); \
-	done < <(lsblk -s -n -p -o PATH,TYPE "$$root_source" 2>/dev/null); \
-	[ $${#root_disks[@]} -gt 0 ] || { echo "Error: Could not resolve the disk backing the root filesystem." >&2; exit 1; }; \
-	is_root_disk() { \
-		local candidate="$$1" root_disk; \
-		for root_disk in "$${root_disks[@]}"; do [ "$$candidate" != "$$root_disk" ] || return 0; done; \
-		return 1; \
-	}; \
-	disk="$(BASTION_DATA_DISK)"; \
-	if [ -z "$$disk" ]; then \
-		candidates=(); \
-		while read -r device type transport; do \
-			[ "$$type" = disk ] && [ "$$transport" = nvme ] || continue; \
-			device=$$(readlink -f -- "$$device"); \
-			if ! is_root_disk "$$device"; then candidates+=("$$device"); fi; \
-		done < <(lsblk -d -n -p -o PATH,TYPE,TRAN); \
-		if [ $${#candidates[@]} -ne 1 ]; then \
-			echo "Error: Expected exactly one non-root whole-disk NVMe device; found $${#candidates[@]}." >&2; \
-			if [ $${#candidates[@]} -gt 0 ]; then printf '  %s\n' "$${candidates[@]}" >&2; fi; \
-			echo "Set BASTION_DATA_DISK=/dev/disk/by-path/<path> to select one explicitly." >&2; exit 1; \
-		fi; \
-		device="$${candidates[0]}"; \
-		paths=(); shopt -s nullglob; \
-		for path in /dev/disk/by-path/*-nvme-*; do \
-			case "$$path" in *-part*) continue ;; esac; \
-			[ -L "$$path" ] || continue; \
-			[ "$$(readlink -f -- "$$path")" = "$$device" ] && paths+=("$$path"); \
-		done; \
-		if [ $${#paths[@]} -eq 0 ]; then \
-			echo "Error: No stable /dev/disk/by-path NVMe link resolves to $$device." >&2; exit 1; \
-		fi; \
-		disk="$${paths[0]}"; \
-	fi; \
-	resolved=$$(readlink -f -- "$$disk" 2>/dev/null || true); \
-	test -b "$$resolved" || { echo "Error: Bastion data disk is not a block device: $$disk" >&2; exit 1; }; \
-	read -r disk_type disk_transport < <(lsblk -d -n -o TYPE,TRAN "$$resolved"); \
-	[ "$$disk_type" = disk ] && [ "$$disk_transport" = nvme ] || { echo "Error: Bastion data disk must be a whole NVMe disk: $$disk" >&2; exit 1; }; \
-	if is_root_disk "$$resolved"; then echo "Error: Refusing to use a root-backing disk as bastion data disk: $$disk" >&2; exit 1; fi; \
-	old=$$("$(YQ_BIN)" -r '.all.bastion_data_disk // ""' "$$file"); \
-	line=$$("$(YQ_BIN)" -e '.all.bastion_data_disk | line' "$$file"); \
-	[[ "$$line" =~ ^[1-9][0-9]*$$ ]] || { echo "Error: Could not locate .all.bastion_data_disk in $$file." >&2; exit 1; }; \
-	tmp=$$(mktemp "$$file.tmp.XXXXXX"); \
-	trap 'rm -f "$$tmp"' EXIT; \
-	cp -p -- "$$file" "$$tmp"; \
-	awk -v target_line="$$line" -v target_value="$$disk" ' \
-		NR == target_line { \
-			if ($$0 !~ /^  bastion_data_disk:[[:space:]]*/) exit 2; \
-			print "  bastion_data_disk: " target_value; changed = 1; next \
-		} \
-		{ print } \
-		END { if (changed != 1) exit 3 } \
-	' "$$file" > "$$tmp"; \
-	BASTION_DATA_DISK="$$disk" "$(YQ_BIN)" -e '.all.bastion_data_disk == strenv(BASTION_DATA_DISK)' "$$tmp" > /dev/null; \
-	mv -f -- "$$tmp" "$$file"; \
-	trap - EXIT; \
-	printf 'Updated %s: .all.bastion_data_disk: %s -> %s\n' "$$file" "$$old" "$$disk"
-
-# Keep the hypervisor DNS value aligned with the all section.
-update-hv-dns: check-tools
-	@set -euo pipefail; \
-	file="$(YQ_FILE)"; \
-	test -s "$$file" || { echo "Error: Missing or empty YQ file: $$file" >&2; exit 1; }; \
-	"$(YQ_BIN)" -e 'tag == "!!map"' "$$file" > /dev/null; \
-	"$(YQ_BIN)" -e '.all | tag == "!!map"' "$$file" > /dev/null; \
-	"$(YQ_BIN)" -e '.hv | tag == "!!map"' "$$file" > /dev/null; \
-	dns=$$("$(YQ_BIN)" -r '.all.base_dns_name // ""' "$$file"); \
-	if [[ ! "$$dns" =~ ^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)*[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$$ ]]; then \
-		echo "Error: .all.base_dns_name is not a valid domain: '$$dns'." >&2; exit 1; \
-	fi; \
-	old=$$("$(YQ_BIN)" -r '.hv.base_dns_name // ""' "$$file"); \
-	line=$$("$(YQ_BIN)" -e '.hv.base_dns_name | line' "$$file"); \
-	[[ "$$line" =~ ^[1-9][0-9]*$$ ]] || { echo "Error: Could not locate .hv.base_dns_name in $$file." >&2; exit 1; }; \
-	tmp=$$(mktemp "$$file.tmp.XXXXXX"); \
-	trap 'rm -f "$$tmp"' EXIT; \
-	cp -p -- "$$file" "$$tmp"; \
-	awk -v target_line="$$line" -v target_value="$$dns" ' \
-		NR == target_line { \
-			if ($$0 !~ /^  base_dns_name:[[:space:]]*/) exit 2; \
-			print "  base_dns_name: " target_value; changed = 1; next \
-		} \
-		{ print } \
-		END { if (changed != 1) exit 3 } \
-	' "$$file" > "$$tmp"; \
-	BASE_DNS_NAME="$$dns" "$(YQ_BIN)" -e '.hv.base_dns_name == strenv(BASE_DNS_NAME)' "$$tmp" > /dev/null; \
-	mv -f -- "$$tmp" "$$file"; \
-	trap - EXIT; \
-	printf 'Updated %s: .hv.base_dns_name: %s -> %s\n' "$$file" "$$old" "$$dns"
-
-# Hypervisor service usage follows whether the corresponding bastion services
-# are enabled in the all section.
-update-hv-usage: check-tools
-	@set -euo pipefail; \
-	file="$(YQ_FILE)"; \
-	test -s "$$file" || { echo "Error: Missing or empty YQ file: $$file" >&2; exit 1; }; \
-	"$(YQ_BIN)" -e 'tag == "!!map"' "$$file" > /dev/null; \
-	"$(YQ_BIN)" -e '.all | tag == "!!map"' "$$file" > /dev/null; \
-	"$(YQ_BIN)" -e '.hv | tag == "!!map"' "$$file" > /dev/null; \
-	"$(YQ_BIN)" -e '.all.setup_bastion_registry | tag == "!!bool"' "$$file" > /dev/null || { echo "Error: .all.setup_bastion_registry must be a boolean." >&2; exit 1; }; \
-	"$(YQ_BIN)" -e '.all.setup_hv_metrics | tag == "!!bool"' "$$file" > /dev/null || { echo "Error: .all.setup_hv_metrics must be a boolean." >&2; exit 1; }; \
-	registry=$$("$(YQ_BIN)" -r '.all.setup_bastion_registry' "$$file"); \
-	metrics=$$("$(YQ_BIN)" -r '.all.setup_hv_metrics' "$$file"); \
-	old_registry=$$("$(YQ_BIN)" -r '.hv.use_bastion_registry // ""' "$$file"); \
-	old_metrics=$$("$(YQ_BIN)" -r '.hv.setup_hv_metrics // ""' "$$file"); \
-	registry_line=$$("$(YQ_BIN)" -e '.hv.use_bastion_registry | line' "$$file"); \
-	metrics_line=$$("$(YQ_BIN)" -e '.hv.setup_hv_metrics | line' "$$file"); \
-	[[ "$$registry_line" =~ ^[1-9][0-9]*$$ ]] || { echo "Error: Could not locate .hv.use_bastion_registry in $$file." >&2; exit 1; }; \
-	[[ "$$metrics_line" =~ ^[1-9][0-9]*$$ ]] || { echo "Error: Could not locate .hv.setup_hv_metrics in $$file." >&2; exit 1; }; \
-	tmp=$$(mktemp "$$file.tmp.XXXXXX"); \
-	trap 'rm -f "$$tmp"' EXIT; \
-	cp -p -- "$$file" "$$tmp"; \
-	awk -v registry_line="$$registry_line" -v registry_value="$$registry" \
-		-v metrics_line="$$metrics_line" -v metrics_value="$$metrics" ' \
-		NR == registry_line { \
-			if ($$0 !~ /^  use_bastion_registry:[[:space:]]*/) exit 2; \
-			print "  use_bastion_registry: " registry_value; registry_changed = 1; next \
-		} \
-		NR == metrics_line { \
-			if ($$0 !~ /^  setup_hv_metrics:[[:space:]]*/) exit 2; \
-			print "  setup_hv_metrics: " metrics_value; metrics_changed = 1; next \
-		} \
-		{ print } \
-		END { if (registry_changed != 1 || metrics_changed != 1) exit 3 } \
-	' "$$file" > "$$tmp"; \
-	"$(YQ_BIN)" -e '.hv.use_bastion_registry == .all.setup_bastion_registry and .hv.setup_hv_metrics == .all.setup_hv_metrics' "$$tmp" > /dev/null; \
-	mv -f -- "$$tmp" "$$file"; \
-	trap - EXIT; \
-	printf 'Updated %s: .hv.use_bastion_registry: %s -> %s; .hv.setup_hv_metrics: %s -> %s\n' \
-		"$$file" "$$old_registry" "$$registry" "$$old_metrics" "$$metrics"
-
-# Run each child through an ordered recursive make. This keeps the children
-# independently callable, remains serial under make -j, and works with GNU
-# Make releases that do not support the .WAIT prerequisite separator.
-update-bastion:
-	+@$(MAKE) --no-print-directory update-bastion-dns
-	+@$(MAKE) --no-print-directory update-bastion-data-disk
-
-update-hv:
-	+@$(MAKE) --no-print-directory update-hv-dns
-	+@$(MAKE) --no-print-directory update-hv-usage
-
-match-all-yq:
-	+@$(MAKE) --no-print-directory update-bastion
-	+@$(MAKE) --no-print-directory update-hv
 
 # ---------------------------------------------------------------------------
 # Rendering targets
@@ -395,7 +189,9 @@ remove-hv-metrics:
 	rm -rf /opt/jetlag/hv-metrics)
 
 # Use this one to nuke everything
-nuke-all: hv-vm-delete
+nuke-all: hv-vm-delete nuke-bastion
+
+nuke-bastion:
 	(podman system reset -f; \
 	rm -rf /opt/jetlag)
 
@@ -548,13 +344,6 @@ help:
 		'refresh-infra'  'step3.3 -> 2 -> 3.1 -> 3.2'
 	@printf '\n%s\n' 'Other:'
 	@printf '  %-32s%s\n' \
-		'match-all-yq' 'discover bastion settings, then align the hv section' \
-		'update-bastion' 'update all bastion host-specific settings' \
-		'update-bastion-dns' 'set all.base_dns_name from hostname -d' \
-		'update-bastion-data-disk' 'set all.bastion_data_disk from the non-root NVMe disk' \
-		'update-hv' 'align hv DNS and bastion-service usage with all' \
-		'update-hv-dns' 'copy all.base_dns_name to hv.base_dns_name' \
-		'update-hv-usage' 'map all bastion service settings into hv usage settings' \
 		'print-endpoints' 'all bastion service URLs (hostname -f)' \
 		'print-active-endpoints' 'same list, only TCP-reachable ports' \
 		'propagate-all-vars' 'merge existing keys from all.yq into rendered vars (skips *.sample.yml)' \
@@ -564,8 +353,6 @@ help:
 		'INV_FILE=<path>'            'inventory file (required when $(_INV_DIR) holds several .local files)' \
 		'OPERATOR_PROFILE=hub|du'    'which operator index step0-render-vars renders (default: $(OPERATOR_PROFILE))' \
 		'BANDWIDTH=<Mbps>'           'vm_bandwidth for step5.2; 0 disables (default: $(BANDWIDTH))' \
-		'BASTION_DNS_NAME=<domain>'  'override hostname -d for update-bastion-dns' \
-		'BASTION_DATA_DISK=<path>'   'select the non-root whole-disk NVMe device explicitly' \
 		'YQ_BIN=<path>'              'yq binary (default: $(YQ_BIN))' \
-		'YQ_FILE=<path>'             'all.yq file to update or render (default: $(YQ_FILE))' \
+		'YQ_FILE=<path>'             'all.yq file to render (default: $(YQ_FILE))' \
 		'YQ_DIR=<dir>'               'directory holding the .yq change files (default: $(_YQ_DIR))'
