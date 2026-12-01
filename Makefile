@@ -64,7 +64,7 @@ BANDWIDTH ?= 100
 	hv-vm-delete hv-vm-replace sync-operator-index sync-operator-index-hub \
 	sync-operator-index-du sync-ocp-release hv-network-impairments hv-vm-bandwidth \
 	clean-deploy redeploy refresh-infra \
-	print-endpoints print-active-endpoints
+	list-endpoints
 
 # Ordered flows: their steps must not overlap under make -j.
 # The aggregate render writes several files and must stay serial too.
@@ -271,44 +271,34 @@ refresh-infra: step3.3-delete-vms step2-setup-bastion step3.1-setup-hypervisors 
 
 # ---------------------------------------------------------------------------
 # Bastion service endpoints (troubleshooting guide).
-# Columns: port|url-with-__HOST__|description
+# Columns: url-with-__HOST__|description
 # ---------------------------------------------------------------------------
 define BASTION_ENDPOINTS
-8080|http://__HOST__:8080|On-prem assisted-installer GUI
-8090|http://__HOST__:8090|On-prem assisted-installer API
-8888|http://__HOST__:8888|On-prem assisted-image-service
-8081|http://__HOST__:8081|HTTP server
-5000|http://__HOST__:5000|Container registry (when setup_bastion_registry=true)
-6443|https://__HOST__:6443|HAProxy API (when disconnected)
-443|https://__HOST__:443|HAProxy HTTPS (when disconnected)
-80|http://__HOST__:80|HAProxy HTTP (when disconnected)
-10881|http://__HOST__:10881|Gogs HTTP (when setup_bastion_gogs=true)
-10022|ssh://git@__HOST__:10022|Gogs git SSH (when setup_bastion_gogs=true)
-53|__HOST__:53|Dnsmasq / CoreDNS
-3000|http://__HOST__:3000|Grafana (hypervisor monitoring)
-9090|http://__HOST__:9090|Prometheus (hypervisor monitoring)
-9000|http://__HOST__:9000|RustFS S3 API (when setup_bastion_object_store=true)
-9001|http://__HOST__:9001|RustFS web console (when setup_bastion_object_store=true)
+http://__HOST__:8080|On-prem assisted-installer GUI
+http://__HOST__:8090|On-prem assisted-installer API
+http://__HOST__:8888|On-prem assisted-image-service
+http://__HOST__:8081|HTTP server
+http://__HOST__:5000|Container registry (when setup_bastion_registry=true)
+https://__HOST__:6443|HAProxy API (when disconnected)
+https://__HOST__:443|HAProxy HTTPS (when disconnected)
+http://__HOST__:80|HAProxy HTTP (when disconnected)
+http://__HOST__:10881|Gogs HTTP (when setup_bastion_gogs=true)
+ssh://git@__HOST__:10022|Gogs git SSH (when setup_bastion_gogs=true)
+__HOST__:53|Dnsmasq / CoreDNS
+http://__HOST__:3000|Grafana (hypervisor monitoring)
+http://__HOST__:9090|Prometheus (hypervisor monitoring)
+http://__HOST__:9000|RustFS S3 API (when setup_bastion_object_store=true)
+http://__HOST__:9001|RustFS web console (when setup_bastion_object_store=true)
 endef
 export BASTION_ENDPOINTS
 
-print-endpoints:
+list-endpoints:
 	@host=$$(hostname -f); \
-	while IFS='|' read -r port url desc; do \
-		[ -n "$$port" ] || continue; \
+	while IFS='|' read -r url desc; do \
+		[ -n "$$url" ] || continue; \
 		url=$${url//__HOST__/$$host}; \
-		printf '%-55s  %s\n' "$$url" "$$desc"; \
+		printf '%-70s  %s\n' "$$url" "$$desc"; \
 	done <<< "$$BASTION_ENDPOINTS"
-
-print-active-endpoints:
-	@host=$$(hostname -f); \
-	while IFS='|' read -r port url desc; do \
-		[ -n "$$port" ] || continue; \
-		timeout 1 bash -c "echo >/dev/tcp/$$host/$$port" >/dev/null 2>&1 || continue; \
-		url=$${url//__HOST__/$$host}; \
-		printf '%-55s  %s\n' "$$url" "$$desc"; \
-	done <<< "$$BASTION_ENDPOINTS"; \
-	true
 
 # ---------------------------------------------------------------------------
 help:
@@ -344,8 +334,7 @@ help:
 		'refresh-infra'  'step3.3 -> 2 -> 3.1 -> 3.2'
 	@printf '\n%s\n' 'Other:'
 	@printf '  %-32s%s\n' \
-		'print-endpoints' 'all bastion service URLs (hostname -f)' \
-		'print-active-endpoints' 'same list, only TCP-reachable ports' \
+		'list-endpoints' 'all bastion service URLs (hostname -f)' \
 		'propagate-all-vars' 'merge existing keys from all.yq into rendered vars (skips *.sample.yml)' \
 		'remove-hv-network-impairments' 'undo step5.1 / hv-network-impairments'
 	@printf '\n%s\n' 'Common overrides:'
